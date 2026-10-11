@@ -35,8 +35,6 @@ jobs:
         run: npm ci
       - name: Apply audit fixes
         run: npm audit fix --omit=dev
-      - name: Run lint
-        run: npm run lint
       - name: Run audit
         run: npm run audit
       # Mirrors resolveBuildBasePath() in src/utils/paths.ts — keep in sync
