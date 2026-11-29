@@ -31,6 +31,12 @@ Once in the dev shell, install Node.js dependencies
 npm install
 ```
 
+The shell also provides Lean 4 for files under `code-for-posts/`. Check a file with:
+
+```bash
+lean code-for-posts/church-numerals.lean
+```
+
 ## Development
 
 Start the dev server
@@ -175,6 +181,7 @@ console.log(`${x} + ${y} = ${add(x, y)}`);
 - **Nix flakes**: Reproducible dependencies
 - **TypeScript**: Type-safe JavaScript
 - **Vite**: Fast build tool and dev server
+- **Lean 4**: Typecheck companion code under `code-for-posts/`
 - **Marked**: Markdown parser
 - **marked-highlight**: Syntax highlighting integration for Marked
 - **highlight.js**: Syntax highlighting for code blocks

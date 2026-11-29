@@ -15,12 +15,14 @@
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
             nodejs_24
+            lean4
           ];
 
           shellHook = ''
             echo "Blog development environment"
             echo "Node.js version: $(node --version)"
             echo "npm version: $(npm --version)"
+            echo "Lean version: $(lean --version)"
           '';
         };
       }
