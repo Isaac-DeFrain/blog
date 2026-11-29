@@ -23,7 +23,7 @@ import { createDivElement, escapeHtml, unescapeHtml } from "../utils/html";
 import { getBasePath } from "../utils/paths";
 import { getElementByIdSafe } from "../utils/dom";
 import { ELEMENT_IDS, CSS_CLASSES, ERROR_MESSAGES, LOADING_MESSAGES } from "./constants";
-import type { HLJSApi } from "highlight.js";
+import type { HLJSApi, LanguageFn } from "highlight.js";
 import { CODE_LANGUAGES, REGEX_PATTERNS } from "./constants";
 import { collectTerminologyPostIds } from "../utils/terminology";
 import { clearTerminologyDefinitionCache } from "../render/terminology-preview";
@@ -52,6 +52,33 @@ export function createHighlightConfig(hljs: HLJSApi) {
       return hljs.highlight(unescapeHtml(code), { language }).value;
     },
   };
+}
+
+/**
+ * Registers the Lean grammar when it is not already present on the hljs instance.
+ *
+ * @param hljs - The highlight.js API instance
+ * @param leanLanguage - Language definition from highlightjs-lean
+ */
+export function ensureLeanLanguage(hljs: HLJSApi, leanLanguage: LanguageFn): void {
+  if (!hljs.getLanguage("lean")) {
+    hljs.registerLanguage("lean", leanLanguage);
+  }
+}
+
+/**
+ * Loads highlight.js, registers Lean, and returns a marked-highlight config.
+ *
+ * @returns Promise resolving to a HighlightConfig for markdown rendering
+ */
+export async function loadHighlightConfig(): Promise<HighlightConfig> {
+  const [hljsModule, leanModule] = await Promise.all([import("highlight.js"), import("highlightjs-lean")]);
+  const hljs = (hljsModule.default || hljsModule) as HLJSApi;
+  const leanLanguage = (leanModule.default ?? leanModule) as LanguageFn;
+
+  hljs.configure({ ignoreUnescapedHTML: true });
+  ensureLeanLanguage(hljs, leanLanguage);
+  return createHighlightConfig(hljs);
 }
 
 /**
@@ -356,13 +383,7 @@ export class BlogReader {
     try {
       // Load post content
       const contentMarkdown = await this.postLoader.loadPostContent(this.basePath, post.file);
-      const hljsModule = await import("highlight.js");
-
-      // Configure highlight.js to not escape HTML entities (code is safe from markdown)
-      // This prevents => from being encoded as =&gt;
-      const hljs = hljsModule.default || hljsModule;
-      hljs.configure({ ignoreUnescapedHTML: true });
-      const highlightConfig = createHighlightConfig(hljs);
+      const highlightConfig = await this.getHighlightConfig();
 
       // Process markdown to HTML
       // Remove frontmatter for feature detection
@@ -422,11 +443,7 @@ export class BlogReader {
 
     try {
       const contentMarkdown = await this.postLoader.loadHomePageContent(this.basePath);
-      const hljsModule = await import("highlight.js");
-
-      const hljs = hljsModule.default || hljsModule;
-      hljs.configure({ ignoreUnescapedHTML: true });
-      const highlightConfig = createHighlightConfig(hljs);
+      const highlightConfig = await this.getHighlightConfig();
 
       const html = await this.postRenderer.processMarkdown(contentMarkdown, highlightConfig);
       const markdownWithoutFrontmatter = contentMarkdown.replace(REGEX_PATTERNS.FRONTMATTER, "");
@@ -469,11 +486,7 @@ export class BlogReader {
    */
   private async getHighlightConfig(): Promise<HighlightConfig> {
     if (!this.highlightConfigPromise) {
-      this.highlightConfigPromise = import("highlight.js").then((hljsModule) => {
-        const hljs = hljsModule.default || hljsModule;
-        hljs.configure({ ignoreUnescapedHTML: true });
-        return createHighlightConfig(hljs);
-      });
+      this.highlightConfigPromise = loadHighlightConfig();
     }
 
     return this.highlightConfigPromise;

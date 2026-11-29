@@ -99,6 +99,11 @@
   color: var(--text-primary);
 }
 
+/* highlightjs-lean marks sorry/admit; not covered by the CDN theme */
+.blog-content .hljs-sorry {
+  color: #e53e3e;
+}
+
 .blog-content blockquote {
   border-left: var(--border-width-thick) solid var(--link-color);
   padding-left: var(--spacing-lg);

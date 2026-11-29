@@ -3,14 +3,14 @@
  * highlight configuration, and code highlighting functionality.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createHighlightConfig } from "../../src/blog/reader";
+import { createHighlightConfig, ensureLeanLanguage, loadHighlightConfig } from "../../src/blog/reader";
 import { PostRenderer } from "../../src/blog/post-renderer";
 import { parseFrontmatter } from "../../src/utils/frontmatter";
-import type { HLJSApi } from "highlight.js";
+import type { HLJSApi, LanguageFn } from "highlight.js";
 import { TypeScriptTransformer } from "../../src/code-executor/typescript-transformer";
 import { setBasePath } from "../helpers/dom";
 
-type KnownLanguage = "typescript" | "javascript" | "python" | "markdown" | "dot" | "graphviz";
+type KnownLanguage = "typescript" | "javascript" | "python" | "markdown" | "dot" | "graphviz" | "lean";
 
 const renderer = new PostRenderer();
 
@@ -333,6 +333,43 @@ describe("createHighlightConfig", () => {
     // Should not call highlight.js for txt with nested code blocks
     expect(mockHljs.highlight).not.toHaveBeenCalled();
     expect(result).toBe(codeWithNestedBlock);
+  });
+});
+
+describe("ensureLeanLanguage", () => {
+  it("should register lean when it is missing", () => {
+    const leanLanguage = vi.fn() as unknown as LanguageFn;
+    const hljs = {
+      getLanguage: vi.fn().mockReturnValue(undefined),
+      registerLanguage: vi.fn(),
+    } as unknown as HLJSApi;
+
+    ensureLeanLanguage(hljs, leanLanguage);
+
+    expect(hljs.getLanguage).toHaveBeenCalledWith("lean");
+    expect(hljs.registerLanguage).toHaveBeenCalledWith("lean", leanLanguage);
+  });
+
+  it("should not re-register lean when already present", () => {
+    const leanLanguage = vi.fn() as unknown as LanguageFn;
+    const hljs = {
+      getLanguage: vi.fn().mockReturnValue({ name: "lean" }),
+      registerLanguage: vi.fn(),
+    } as unknown as HLJSApi;
+
+    ensureLeanLanguage(hljs, leanLanguage);
+
+    expect(hljs.registerLanguage).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadHighlightConfig", () => {
+  it("should highlight lean code after loading", async () => {
+    const config = await loadHighlightConfig();
+    const highlighted = config.highlight("def x : Nat := 1", "lean");
+
+    expect(highlighted).toContain("hljs-keyword");
+    expect(highlighted).toContain("def");
   });
 });
 

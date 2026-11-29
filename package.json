@@ -21,11 +21,11 @@
     "generate-coverage-badge": "tsx scripts/generate-coverage-badge.ts"
   },
   "devDependencies": {
+    "@emnapi/core": "1.11.3",
+    "@emnapi/runtime": "1.11.3",
     "@types/node": "^25.0.1",
     "@vitest/coverage-v8": "^4.0.16",
     "@vitest/ui": "^4.0.16",
-    "@emnapi/core": "1.11.3",
-    "@emnapi/runtime": "1.11.3",
     "happy-dom": "^20.0.11",
     "knip": "^6.39.0",
     "marked": "^16.2.1",
@@ -37,6 +37,7 @@
   "dependencies": {
     "@viz-js/viz": "^3.24.0",
     "highlight.js": "^11.11.1",
+    "highlightjs-lean": "^1.2.0",
     "marked-highlight": "^2.2.3",
     "typescript": "^5.3.3"
   },
