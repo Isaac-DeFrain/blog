@@ -43,14 +43,14 @@ We apply abstractions to do computation.
 Application `a b` is only interesting if the applied term, `a`, is an abstraction. In other words, when we apply a function to a term. Then we get computation via β-reduction:
 
 ```text
-(λx. a) b ≡ a[b / x]
+(λx. a) b → a[b / x]
 ```
 
-E.g. applying the identity function `λx. x` to a term `a`, computes `a` as expected:
+E.g. applying the identity function `λx. x` to a term `a`, reduces to `a` as expected:
 
 ```text
 (λx. x) a
-≡ x[a / x]
+→ x[a / x]
 = a
 ```
 
