@@ -55,9 +55,9 @@ Checking expected properties
   ```text
   NOT False
   = (λb. b False True) False
-  = False False True
-  = (λy. y) True
-  = True
+  → False False True
+  = (λx. λy. y) False True
+  → True
   ```
 
 ### AND
@@ -81,7 +81,6 @@ Checking expected properties
   AND True b
   = (λx. λy. x y False) True b
   → True b False
-  → (λx. λy. x) b False
   → b
   ```
 
@@ -91,7 +90,6 @@ Checking expected properties
   AND False b
   = (λx. λy. x y False) False b
   → False b False
-  → (λx. λy. y) b False
   → False
   ```
 
