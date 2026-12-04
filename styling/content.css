@@ -131,6 +131,12 @@
   margin: var(--spacing-lg) 0;
 }
 
+.blog-content img.img-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .blog-content hr {
   border: none;
   border-top: var(--border-width-thin) solid var(--border);

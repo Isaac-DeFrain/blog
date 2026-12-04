@@ -23,10 +23,16 @@ topics:
 
 ## [Arithmetic Circuit](https://en.wikipedia.org/wiki/Arithmetic_circuit_complexity#Definitions)
 
-An **arithmetic circuit** $C$ over the [_field_](<https://en.wikipedia.org/wiki/Field_(mathematics)>) $F$ and the set of variables $x_1, \ldots, x_n$ is a [_directed acyclic graph (DAG)_](https://en.wikipedia.org/wiki/Directed_acyclic_graph) with
+An **arithmetic circuit** $C$ over the [field](<https://en.wikipedia.org/wiki/Field_(mathematics)>) $\mathbb{F}$ and the set of variables $x_1, \ldots, x_n$ is a [directed acyclic graph (DAG)](https://en.wikipedia.org/wiki/Directed_acyclic_graph) with
 
-- Every _node_ (a.k.a. _gate_) with _indegree_ zero is called an _input gate_ and is labeled by either a variable $x_i$ or a field element in $F$.
-- Every non-input gate is labeled by either $+$ (_sum gate_) or $\times$ (_product gate_).
+- every _node_ (a.k.a. _gate_) with _indegree_ zero is called an _input gate_ and is labeled by either a variable $x_i$ or a field element in $\mathbb{F}$
+- every non-input gate is labeled by either $+$ (_sum_) or $\times$ (_product_)
+
+For example:
+
+<!-- markdownlint-disable MD033 -->
+<img class="img-center" src="/assets/arithmetic-circuit.png" alt="Arithmetic circuit" />
+<!-- markdownlint-enable MD033 -->
 
 ## [Arithmetic Complexity](https://en.wikipedia.org/wiki/Arithmetic_circuit_complexity)
 
