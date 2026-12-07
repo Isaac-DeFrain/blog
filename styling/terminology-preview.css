@@ -10,11 +10,11 @@
   border: var(--border-width-base) solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  pointer-events: none;
 }
 
 .terminology-preview.is-visible {
   display: block;
+  pointer-events: auto;
 }
 
 .terminology-preview-title {

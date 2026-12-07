@@ -147,6 +147,24 @@ describe("terminology preview", () => {
 
       const popup = document.querySelector(`.${CSS_CLASSES.TERMINOLOGY_PREVIEW}`) as HTMLElement;
       link.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: popup }));
+      popup.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(popup.classList.contains(CSS_CLASSES.TERMINOLOGY_PREVIEW_VISIBLE)).toBe(true);
+    });
+
+    it("cancels a pending hide when the pointer enters the popup", async () => {
+      const { content, link } = createContentWithTermLink();
+      mockLinkRect(link);
+      initializeTerminologyPreview(content);
+
+      link.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(200);
+
+      const popup = document.querySelector(`.${CSS_CLASSES.TERMINOLOGY_PREVIEW}`) as HTMLElement;
+      link.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+      await vi.advanceTimersByTimeAsync(50);
+      popup.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
       await vi.advanceTimersByTimeAsync(100);
 
       expect(popup.classList.contains(CSS_CLASSES.TERMINOLOGY_PREVIEW_VISIBLE)).toBe(true);
@@ -211,6 +229,22 @@ describe("terminology preview", () => {
       window.dispatchEvent(new Event("scroll"));
 
       expect(document.querySelector(`.${CSS_CLASSES.TERMINOLOGY_PREVIEW_VISIBLE}`)).toBeNull();
+    });
+
+    it("keeps the preview open when scrolling inside the popup", async () => {
+      const { content, link } = createContentWithTermLink();
+      mockLinkRect(link);
+      initializeTerminologyPreview(content);
+
+      link.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(200);
+
+      const popup = document.querySelector(`.${CSS_CLASSES.TERMINOLOGY_PREVIEW}`) as HTMLElement;
+      const scrollEvent = new Event("scroll", { bubbles: false });
+      Object.defineProperty(scrollEvent, "target", { value: popup });
+      window.dispatchEvent(scrollEvent);
+
+      expect(popup.classList.contains(CSS_CLASSES.TERMINOLOGY_PREVIEW_VISIBLE)).toBe(true);
     });
 
     it("reuses cached glossary definitions", async () => {

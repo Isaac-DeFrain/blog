@@ -72,7 +72,7 @@ export function initializeTerminologyPreview(contentElement: HTMLElement): void 
   contentElement.addEventListener("focusin", handleFocusIn);
   contentElement.addEventListener("focusout", handleFocusOut);
 
-  window.addEventListener("scroll", hidePreviewImmediately, true);
+  window.addEventListener("scroll", handleScroll, true);
 }
 
 async function loadDefinitions(postId: string, file: string): Promise<Map<string, TermDefinition>> {
@@ -144,10 +144,30 @@ function ensurePopup(): HTMLElement {
     attributes: { role: "tooltip", "aria-hidden": "true" },
   });
 
+  popupElement.addEventListener("mouseenter", cancelHide);
+  popupElement.addEventListener("mouseleave", handlePopupMouseLeave);
+
   appendChildren(popupElement, [title, body]);
   document.body.appendChild(popupElement);
 
   return popupElement;
+}
+
+function handlePopupMouseLeave(event: MouseEvent): void {
+  const related = event.relatedTarget as Node | null;
+  if (related && activeLink?.contains(related)) {
+    return;
+  }
+
+  scheduleHide();
+}
+
+function handleScroll(event: Event): void {
+  if (popupElement && event.target instanceof Node && popupElement.contains(event.target)) {
+    return;
+  }
+
+  hidePreviewImmediately();
 }
 
 function hidePreviewImmediately(): void {
