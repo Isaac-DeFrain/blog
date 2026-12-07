@@ -1,8 +1,12 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, readdirSync, existsSync, statSync, Dirent } from "fs";
-import { join, relative } from "path";
+import { dirname, join, relative } from "path";
 import { resolveBuildBasePath, basePathScript, getPathSegmentsToKeepFromBasePath } from "./src/utils/paths";
+import { parseFrontmatter } from "./src/utils/frontmatter";
+
+const MARKDOWN_EXTENSION = /\.md$/;
+const DEFAULT_PAGE_TITLE = "Isaac's Blog";
 
 // Directories
 const DIST_DIR = "dist";
@@ -55,7 +59,110 @@ export function copyDir(src: string, dest: string): void {
 }
 
 /**
- * Processes 404.html to inject compile-time base path for GitHub Pages SPA routing
+ * Escapes text for safe inclusion inside an HTML title element.
+ *
+ * @param text - Raw title text
+ * @returns HTML-escaped text
+ */
+export function escapeHtmlForTitle(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/**
+ * Resolves the public site base URL used in sitemap and robots.txt.
+ *
+ * @param options - CNAME, repository, and deployment base path
+ * @returns Absolute site base URL with trailing slash, or null if unknown
+ */
+export function resolvePublicSiteBaseUrl(options: {
+  basePath: string;
+  cnameContent?: string;
+  githubRepository?: string;
+}): string | null {
+  const { basePath, cnameContent, githubRepository } = options;
+  if (cnameContent?.trim()) {
+    return `https://${cnameContent.trim()}${basePath === "/" ? "/" : basePath}`;
+  }
+
+  if (githubRepository) {
+    const [owner, repo] = githubRepository.split("/");
+    if (owner && repo) {
+      return `https://${owner}.github.io/${repo}/`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Writes one HTML file per post so GitHub Pages returns HTTP 200 for post URLs.
+ *
+ * @param distDir - Vite output directory containing built index.html
+ * @param postsDir - Source posts directory
+ * @param files - Manifest file list (e.g. zk/post.md)
+ * @returns Post IDs written (without .md extension)
+ */
+export function generatePostPages(distDir: string, postsDir: string, files: string[]): string[] {
+  const indexPath = join(distDir, "index.html");
+  if (!existsSync(indexPath)) {
+    console.warn("Skipping post pages: dist/index.html not found");
+    return [];
+  }
+
+  const indexHtml = readFileSync(indexPath, "utf-8");
+  const postIds: string[] = [];
+
+  for (const filename of files) {
+    const postId = filename.replace(MARKDOWN_EXTENSION, "");
+    const markdownPath = join(postsDir, filename);
+    let postName = "Untitled";
+
+    try {
+      const markdown = readFileSync(markdownPath, "utf-8");
+      postName = parseFrontmatter(markdown).name ?? postName;
+    } catch (error) {
+      console.warn(`Failed to read frontmatter for ${filename}:`, error);
+    }
+
+    const title = `${DEFAULT_PAGE_TITLE} | ${postName}`;
+    const html = indexHtml.replace(
+      `<title>${DEFAULT_PAGE_TITLE}</title>`,
+      `<title>${escapeHtmlForTitle(title)}</title>`,
+    );
+    const outputPath = join(distDir, `${postId}.html`);
+
+    mkdirSync(dirname(outputPath), { recursive: true });
+    writeFileSync(outputPath, html);
+    postIds.push(postId);
+  }
+
+  return postIds;
+}
+
+/**
+ * Writes sitemap.xml and robots.txt for search engine discovery.
+ *
+ * @param distDir - Vite output directory
+ * @param siteBaseUrl - Absolute site base URL with trailing slash
+ * @param postIds - Published post IDs (URL path segments after base)
+ */
+export function generateSitemap(distDir: string, siteBaseUrl: string, postIds: string[]): void {
+  const base = siteBaseUrl.endsWith("/") ? siteBaseUrl : `${siteBaseUrl}/`;
+  const urls = [base, ...postIds.map((id) => `${base}${id}`)];
+  const urlEntries = urls.map((loc) => `  <url>\n    <loc>${escapeHtmlForTitle(loc)}</loc>\n  </url>`).join("\n");
+
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>\n`;
+  const robots = `User-agent: *\nAllow: /\n\nSitemap: ${base}sitemap.xml\n`;
+
+  writeFileSync(join(distDir, "sitemap.xml"), sitemap);
+  writeFileSync(join(distDir, "robots.txt"), robots);
+}
+
+/**
+ * Processes 404.html to inject compile-time base path for GitHub Pages SPA fallback routing
+ *
+ * Used when no static HTML exists for a URL (typos, old links). Published posts are
+ * served from pre-generated post HTML files instead.
  *
  * - Injects fixed base path right after opening <head> tag
  * - Sets static `pathSegmentsToKeep` in the redirect script
@@ -129,7 +236,7 @@ export function generateBlogManifest(
 }
 
 export default defineConfig({
-  base: "./",
+  base: buildBasePath,
   build: {
     chunkSizeWarningLimit: 1500, // 1.5 MB
   },
@@ -269,18 +376,34 @@ export default defineConfig({
         const manifest = generateBlogManifest(srcPostsDir, WIP_POSTS_DIR, true);
 
         if (manifest) {
-          const distPostsDir = join(process.cwd(), DIST_DIR, POSTS_DIR);
+          const distDir = join(process.cwd(), DIST_DIR);
+          const distPostsDir = join(distDir, POSTS_DIR);
           const manifestPath = join(distPostsDir, "manifest.json");
 
           mkdirSync(distPostsDir, { recursive: true });
           writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+
+          const postIds = generatePostPages(distDir, srcPostsDir, manifest.files);
+          const cnamePath = join(process.cwd(), CNAME_FILE);
+          const cnameContent = existsSync(cnamePath) ? readFileSync(cnamePath, "utf-8") : undefined;
+          const siteBaseUrl = resolvePublicSiteBaseUrl({
+            basePath: buildBasePath,
+            cnameContent,
+            githubRepository: process.env.GITHUB_REPOSITORY,
+          });
+
+          if (siteBaseUrl) {
+            generateSitemap(distDir, siteBaseUrl, postIds);
+          } else {
+            console.warn("Skipping sitemap: set CNAME or GITHUB_REPOSITORY to resolve public site URL");
+          }
         }
       },
     },
     {
       name: "process-404",
       /**
-       * Process 404.html for GitHub Pages SPA routing
+       * Process 404.html for GitHub Pages SPA fallback routing (unknown URLs only)
        */
       closeBundle() {
         const src404 = join(process.cwd(), "404.html");

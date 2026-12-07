@@ -7,7 +7,14 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, unlinkSync, rmdirSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import { generateBlogManifest, copyDir, process404Html } from "../../vite.config";
+import {
+  generateBlogManifest,
+  copyDir,
+  process404Html,
+  generatePostPages,
+  generateSitemap,
+  resolvePublicSiteBaseUrl,
+} from "../../vite.config";
 import { basePathScript } from "../../src/utils/paths";
 
 const HTML_404 = `<!doctype html>
@@ -259,6 +266,74 @@ describe("Vite Plugins", () => {
 
       copyDir(srcDir, distDir);
       expect(existsSync(join(distDir, "subdir", "nested-post.md"))).toBe(true);
+    });
+  });
+
+  describe("post page generation", () => {
+    const INDEX_HTML = `<!doctype html>
+<html>
+<head>
+  <title>Isaac's Blog</title>
+</head>
+<body></body>
+</html>`;
+
+    it("should write nested post html with escaped title", () => {
+      const distDir = join(testDir, "dist");
+      const nestedDir = join(postsDir, "zk");
+      mkdirSync(distDir, { recursive: true });
+      mkdirSync(nestedDir, { recursive: true });
+
+      writeFileSync(join(distDir, "index.html"), INDEX_HTML);
+      writeFileSync(
+        join(nestedDir, "sample.md"),
+        `---
+name: FOO & <bar>
+date: 2025-01-01
+---
+# Content`,
+      );
+
+      const postIds = generatePostPages(distDir, postsDir, ["zk/sample.md"]);
+
+      expect(postIds).toEqual(["zk/sample"]);
+      const output = readFileSync(join(distDir, "zk/sample.html"), "utf-8");
+      expect(output).toContain("<title>Isaac's Blog | FOO &amp; &lt;bar&gt;</title>");
+    });
+  });
+
+  describe("sitemap generation", () => {
+    it("should resolve custom domain site base url", () => {
+      expect(
+        resolvePublicSiteBaseUrl({
+          basePath: "/",
+          cnameContent: "blog.example.com",
+        }),
+      ).toBe("https://blog.example.com/");
+    });
+
+    it("should resolve github project pages site base url", () => {
+      expect(
+        resolvePublicSiteBaseUrl({
+          basePath: "/blog/",
+          githubRepository: "owner/blog",
+        }),
+      ).toBe("https://owner.github.io/blog/");
+    });
+
+    it("should write sitemap.xml and robots.txt", () => {
+      const distDir = join(testDir, "dist-sitemap");
+      mkdirSync(distDir, { recursive: true });
+
+      generateSitemap(distDir, "https://blog.example.com/", ["zk/foo", "lean/bar"]);
+
+      const sitemap = readFileSync(join(distDir, "sitemap.xml"), "utf-8");
+      expect(sitemap).toContain("<loc>https://blog.example.com/</loc>");
+      expect(sitemap).toContain("<loc>https://blog.example.com/zk/foo</loc>");
+      expect(sitemap).toContain("<loc>https://blog.example.com/lean/bar</loc>");
+
+      const robots = readFileSync(join(distDir, "robots.txt"), "utf-8");
+      expect(robots).toContain("Sitemap: https://blog.example.com/sitemap.xml");
     });
   });
 

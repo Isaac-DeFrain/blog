@@ -121,6 +121,12 @@ There are two main steps after GitHub Pages serves 404.html:
 
   This two-step process ensures that direct URL navigation and page refreshes work correctly on GitHub Pages, even though it doesn't natively support SPA routing.
 
+### Static post pages for search indexing
+
+The `404.html` redirect flow returns **HTTP 404** for URLs that have no matching file in the published site, which search engines treat as missing pages. For known blog posts, the build writes a copy of the built `index.html` to `dist/<postId>.html` (with the post title from frontmatter). GitHub Pages serves those paths with **HTTP 200**, the same client bundle runs, and pathname-based routing loads the post as before. The `404.html` redirect remains only for typos and other unknown routes.
+
+The build also emits `sitemap.xml` and `robots.txt` (using the custom domain from `CNAME` or `GITHUB_REPOSITORY` on Actions) so crawlers can discover post URLs.
+
 This almost worked! Just one tiny little problem: assets were not loading properly. The base path was configured incorrectly for GitHub Pages.
 
 ### Base Path Injection for GitHub Pages
