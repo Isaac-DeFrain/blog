@@ -4,7 +4,7 @@
  * Open Graph and Twitter Card metadata for static HTML pages.
  */
 
-export const DEFAULT_OG_IMAGE_PATH = "assets/favicon.ico";
+export const DEFAULT_OG_IMAGE_PATH = "assets/profile.jpg";
 
 export const SOCIAL_META_MARKER = "<!-- social-meta -->";
 
@@ -15,10 +15,38 @@ export function escapeHtmlAttribute(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/**
+ * Infers MIME type for og:image:type from a URL or path.
+ */
+export function inferImageMimeType(imagePath: string): string | undefined {
+  const path = imagePath.split("?")[0].toLowerCase();
+  if (path.endsWith(".jpg") || path.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (path.endsWith(".png")) {
+    return "image/png";
+  }
+  if (path.endsWith(".gif")) {
+    return "image/gif";
+  }
+  if (path.endsWith(".webp")) {
+    return "image/webp";
+  }
+  if (path.endsWith(".svg")) {
+    return "image/svg+xml";
+  }
+  if (path.endsWith(".ico")) {
+    return "image/x-icon";
+  }
+
+  return undefined;
+}
+
 export type PageSocialMetaOptions = {
   title: string;
   pageUrl: string;
   imageUrl: string;
+  imageMimeType?: string;
   type?: "website" | "article";
   siteName?: string;
 };
@@ -29,17 +57,27 @@ export type PageSocialMetaOptions = {
 export function buildSocialMetaTags(options: PageSocialMetaOptions): string {
   const { title, pageUrl, imageUrl, type = "website", siteName = "Isaac's Blog" } = options;
   const esc = escapeHtmlAttribute;
+  const imageMimeType = options.imageMimeType ?? inferImageMimeType(imageUrl);
 
-  return [
+  const tags = [
     `<meta property="og:title" content="${esc(title)}" />`,
     `<meta property="og:url" content="${esc(pageUrl)}" />`,
     `<meta property="og:type" content="${type}" />`,
     `<meta property="og:site_name" content="${esc(siteName)}" />`,
     `<meta property="og:image" content="${esc(imageUrl)}" />`,
+  ];
+
+  if (imageMimeType) {
+    tags.push(`<meta property="og:image:type" content="${esc(imageMimeType)}" />`);
+  }
+
+  tags.push(
     `<meta name="twitter:card" content="summary" />`,
     `<meta name="twitter:title" content="${esc(title)}" />`,
     `<meta name="twitter:image" content="${esc(imageUrl)}" />`,
-  ].join("\n    ");
+  );
+
+  return tags.join("\n    ");
 }
 
 /**
@@ -67,7 +105,10 @@ export function resolvePublicPageUrl(siteBaseUrl: string, pagePath: string): str
 }
 
 export type ApplyPageSocialMetadataOptions = {
+  /** Full document title for the browser tab */
   title: string;
+  /** Title for og:title and twitter:title; defaults to title */
+  socialTitle?: string;
   siteBaseUrl: string;
   pagePath: string;
   imagePath?: string;
@@ -80,11 +121,14 @@ export type ApplyPageSocialMetadataOptions = {
 export function applyPageSocialMetadata(html: string, options: ApplyPageSocialMetadataOptions): string {
   const imagePath = options.imagePath ?? DEFAULT_OG_IMAGE_PATH;
   const imageUrl = /^https?:\/\//i.test(imagePath) ? imagePath : resolvePublicAssetUrl(options.siteBaseUrl, imagePath);
+  const imageMimeType = inferImageMimeType(imagePath);
   const pageUrl = resolvePublicPageUrl(options.siteBaseUrl, options.pagePath);
+  const socialTitle = options.socialTitle ?? options.title;
   const metaBlock = buildSocialMetaTags({
-    title: options.title,
+    title: socialTitle,
     pageUrl,
     imageUrl,
+    imageMimeType,
     type: options.pageType ?? (options.pagePath ? "article" : "website"),
   });
 
