@@ -14,6 +14,7 @@ import {
   generatePostPages,
   generateSitemap,
   resolvePublicSiteBaseUrl,
+  copyNojekyllToDist,
 } from "../../vite.config";
 import { basePathScript } from "../../src/utils/paths";
 
@@ -278,7 +279,7 @@ describe("Vite Plugins", () => {
 <body></body>
 </html>`;
 
-    it("should write nested post html with escaped title", () => {
+    it("should write nested post html with social title and directory index", () => {
       const distDir = join(testDir, "dist");
       const nestedDir = join(postsDir, "zk");
       mkdirSync(distDir, { recursive: true });
@@ -298,9 +299,21 @@ date: 2025-01-01
       expect(postIds).toEqual(["zk/sample"]);
 
       const output = readFileSync(join(distDir, "zk/sample.html"), "utf-8");
+      const directoryIndex = readFileSync(join(distDir, "zk/sample/index.html"), "utf-8");
+
       expect(output).toContain("<title>Isaac's Blog | FOO &amp; &lt;bar&gt;</title>");
-      expect(output).toContain('property="og:image" content="https://blog.example.com/assets/favicon.ico"');
+      expect(output).toContain('property="og:title" content="FOO &amp; &lt;bar&gt;"');
+      expect(output).toContain('property="og:image" content="https://blog.example.com/assets/profile.jpg"');
+      expect(output).toContain('property="og:image:type" content="image/jpeg"');
       expect(output).toContain('property="og:url" content="https://blog.example.com/zk/sample"');
+      expect(directoryIndex).toBe(output);
+    });
+
+    it("should copy .nojekyll into dist", () => {
+      const distDir = join(testDir, "dist-nojekyll");
+      mkdirSync(distDir, { recursive: true });
+      copyNojekyllToDist(distDir, testDir);
+      expect(existsSync(join(distDir, ".nojekyll"))).toBe(true);
     });
   });
 

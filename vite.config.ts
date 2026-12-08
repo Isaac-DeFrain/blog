@@ -127,6 +127,7 @@ export function generatePostPages(
     const html = siteBaseUrl
       ? applyPageSocialMetadata(indexHtml, {
           title,
+          socialTitle: postName,
           siteBaseUrl,
           pagePath: postId,
           imagePath: previewImage,
@@ -134,13 +135,32 @@ export function generatePostPages(
         })
       : indexHtml.replace(`<title>${DEFAULT_PAGE_TITLE}</title>`, `<title>${escapeHtmlAttribute(title)}</title>`);
     const outputPath = join(distDir, `${postId}.html`);
+    const directoryIndexPath = join(distDir, postId, "index.html");
 
     mkdirSync(dirname(outputPath), { recursive: true });
     writeFileSync(outputPath, html);
+    mkdirSync(dirname(directoryIndexPath), { recursive: true });
+    writeFileSync(directoryIndexPath, html);
     postIds.push(postId);
   }
 
   return postIds;
+}
+
+const NOJEKYLL_FILE = ".nojekyll";
+
+/**
+ * Copies `.nojekyll` into dist so GitHub Pages publishes static files without Jekyll processing.
+ */
+export function copyNojekyllToDist(distDir: string, projectRoot: string): void {
+  const src = join(projectRoot, NOJEKYLL_FILE);
+  const dest = join(distDir, NOJEKYLL_FILE);
+
+  if (existsSync(src)) {
+    copyFileSync(src, dest);
+  } else {
+    writeFileSync(dest, "");
+  }
 }
 
 /**
@@ -420,6 +440,8 @@ export default defineConfig({
           } else {
             console.warn("Skipping sitemap and social meta: set CNAME or GITHUB_REPOSITORY to resolve public site URL");
           }
+
+          copyNojekyllToDist(distDir, process.cwd());
         }
       },
     },
