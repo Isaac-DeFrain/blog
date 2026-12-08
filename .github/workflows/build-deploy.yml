@@ -60,6 +60,12 @@ jobs:
             echo "VITE_BASE_PATH=/${REPO}/" >> "$GITHUB_ENV"
             echo "Project Pages → base path /${REPO}/"
           fi
+      - name: Run build
+        run: npm run build
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
       - name: Run test coverage
         run: npm run coverage
       - name: Generate coverage badge
@@ -82,12 +88,6 @@ jobs:
           name: coverage-report
           path: coverage/
           retention-days: 30
-      - name: Run build
-        run: npm run build
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
 
   #
   # Deploy to GitHub Pages
