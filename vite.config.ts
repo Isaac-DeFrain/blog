@@ -376,11 +376,12 @@ export default defineConfig({
     //
     // GitHub Pages Production plugins
     //
+    /**
+     * Inject compile-time base path so client code uses the resolved deployment URL shape
+     */
     {
       name: "inject-base-path",
-      /**
-       * Inject compile-time base path so client code uses the resolved deployment URL shape
-       */
+      apply: "build",
       transformIndexHtml: {
         order: "pre",
         handler(html) {
@@ -388,11 +389,12 @@ export default defineConfig({
         },
       },
     },
+    /**
+     * Copy blog post files to dist directory
+     */
     {
       name: "copy-posts",
-      /**
-       * Copy blog post files to dist directory
-       */
+      apply: "build",
       closeBundle() {
         const srcBlogsDir = join(process.cwd(), POSTS_DIR);
         const distBlogsDir = join(process.cwd(), DIST_DIR, POSTS_DIR);
@@ -404,14 +406,15 @@ export default defineConfig({
         }
       },
     },
+    /**
+     * Generate manifest file and write to dist directory
+     */
     {
       name: "generate-blog-manifest",
+      apply: "build",
       buildStart() {
         generateBlogManifest(join(process.cwd(), POSTS_DIR), WIP_POSTS_DIR, true);
       },
-      /**
-       * Generate manifest file and write to dist directory
-       */
       closeBundle() {
         const srcPostsDir = join(process.cwd(), POSTS_DIR);
         const manifest = generateBlogManifest(srcPostsDir, WIP_POSTS_DIR, true);
@@ -445,11 +448,12 @@ export default defineConfig({
         }
       },
     },
+    /**
+     * Process 404.html for GitHub Pages SPA fallback routing (unknown URLs only)
+     */
     {
       name: "process-404",
-      /**
-       * Process 404.html for GitHub Pages SPA fallback routing (unknown URLs only)
-       */
+      apply: "build",
       closeBundle() {
         const src404 = join(process.cwd(), "404.html");
         const dist404 = join(process.cwd(), DIST_DIR, "404.html");
@@ -461,11 +465,12 @@ export default defineConfig({
         }
       },
     },
+    /**
+     * Copy CNAME file for custom domain persistence on GitHub Pages
+     */
     {
       name: "copy-cname",
-      /**
-       * Copy CNAME file for custom domain persistence on GitHub Pages
-       */
+      apply: "build",
       closeBundle() {
         const srcCname = join(process.cwd(), CNAME_FILE);
         const distCname = join(process.cwd(), DIST_DIR, CNAME_FILE);
