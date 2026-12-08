@@ -3,10 +3,12 @@ import { defineConfig } from "vite";
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, readdirSync, existsSync, statSync, Dirent } from "fs";
 import { dirname, join, relative } from "path";
 import { resolveBuildBasePath, basePathScript, getPathSegmentsToKeepFromBasePath } from "./src/utils/paths";
+import { REGEX_PATTERNS } from "./src/blog/constants";
+import type { BlogManifest } from "./src/blog/types";
 import { parseFrontmatter } from "./src/utils/frontmatter";
+import { createBlogPost } from "./src/utils/posts";
 import { applyPageSocialMetadata, escapeHtmlAttribute } from "./src/utils/social-meta";
 
-const MARKDOWN_EXTENSION = /\.md$/;
 const DEFAULT_PAGE_TITLE = "Isaac's Blog";
 
 // Directories
@@ -109,7 +111,7 @@ export function generatePostPages(
   const postIds: string[] = [];
 
   for (const filename of files) {
-    const postId = filename.replace(MARKDOWN_EXTENSION, "");
+    const postId = filename.replace(REGEX_PATTERNS.MARKDOWN_EXTENSION, "");
     const markdownPath = join(postsDir, filename);
     let postName = "Untitled";
     let previewImage: string | undefined;
@@ -221,7 +223,7 @@ export function process404Html(src404: string, dist404: string, options: Process
 }
 
 /**
- * Generates a manifest file listing all markdown files found recursively in the posts directory.
+ * Generates a manifest with post metadata for all markdown files under postsDir.
  * Uses relative paths from postsDir (e.g. "zk/post.md") so nested posts load correctly.
  *
  * By default, returns existing manifest if present. Excludes markdown files from the
@@ -230,19 +232,21 @@ export function process404Html(src404: string, dist404: string, options: Process
  * @param postsDir - The directory to recursively search for markdown files
  * @param excludeDir - Optional directory name to exclude from the manifest (e.g. "wip")
  * @param forceRegenerate - If true, always scan and write manifest (used by build)
- * @returns The manifest object with sorted files array, or null if generation failed
+ * @returns The manifest object with sorted posts array, or null if generation failed
  */
 export function generateBlogManifest(
   postsDir: string,
   excludeDir?: string,
   forceRegenerate?: boolean,
-): { files: string[] } | null {
+): BlogManifest | null {
   const manifestPath = join(postsDir, "manifest.json");
 
   if (!forceRegenerate && existsSync(manifestPath)) {
     try {
-      const validJson = JSON.parse(readFileSync(manifestPath, "utf-8"));
-      return validJson;
+      const validJson = JSON.parse(readFileSync(manifestPath, "utf-8")) as BlogManifest;
+      if (Array.isArray(validJson.posts)) {
+        return validJson;
+      }
     } catch (error) {
       console.warn("Failed to parse manifest, regenerating:", error);
     }
@@ -262,11 +266,15 @@ export function generateBlogManifest(
       return true;
     };
     const entries = readdirSync(postsDir, { withFileTypes: true, recursive: true });
-    const posts = entries
+    const filenames = entries
       .filter(isIncluded)
       .map((entry) => relative(postsDir, join(entry.parentPath, entry.name)).replace(/\\/g, "/"))
       .sort();
-    const manifest = { files: posts };
+    const posts = filenames.map((filename) => {
+      const markdown = readFileSync(join(postsDir, filename), "utf-8");
+      return createBlogPost(filename, markdown);
+    });
+    const manifest: BlogManifest = { posts };
 
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
     return manifest;
@@ -311,64 +319,49 @@ export default defineConfig({
           server.middlewares.use((req, res, next) => {
             const url = req.url || "";
 
-            // Check if this is a request for a post file
-            if (url.startsWith("/posts/")) {
-              const filePath = join(process.cwd(), url);
-
-              try {
-                const stats = statSync(filePath);
-                if (stats.isFile()) {
-                  const content = readFileSync(filePath);
-
-                  // Set appropriate content type
-                  if (url.endsWith(".json")) {
-                    res.setHeader("Content-Type", "application/json");
-                  } else if (url.endsWith(".md")) {
-                    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-                  }
-
-                  res.end(content);
-                  return;
-                }
-              } catch (error) {
-                // File doesn't exist, return 404
-                res.statusCode = 404;
-                res.end("Not Found");
-                return;
-              }
-            }
-
-            next();
-          });
-        };
-      },
-    },
-    {
-      name: "spa-fallback",
-      /**
-       * Serve index.html for all routes (SPA routing)
-       */
-      configureServer(server) {
-        return () => {
-          server.middlewares.use((req, res, next) => {
-            const url = req.url || "";
-
-            // Vite handles these
-            if (
-              url.startsWith("/src/") ||
-              url.startsWith("/styling/") ||
-              url.startsWith("/assets/") ||
-              url.startsWith("/node_modules/") ||
-              url.startsWith("/posts/") ||
-              (url.includes(".") && !url.endsWith(".html"))
-            ) {
+            if (!url.startsWith("/posts/")) {
               return next();
             }
 
-            // For all other routes, serve index.html
-            const indexHtml = readFileSync(join(process.cwd(), "index.html"), "utf-8");
-            res.setHeader("Content-Type", "text/html");
-            res.end(indexHtml);
+            const postsDir = join(process.cwd(), POSTS_DIR);
+            const manifestUrl = `/posts/manifest.json`;
+
+            if (url === manifestUrl || url.startsWith(`${manifestUrl}?`)) {
+              const manifest = generateBlogManifest(postsDir, WIP_POSTS_DIR, true);
+              if (!manifest) {
+                res.statusCode = 500;
+                res.end("Failed to generate manifest");
+                return;
+              }
+
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify(manifest, null, 2));
+              return;
+            }
+
+            const filePath = join(process.cwd(), url.split("?")[0]);
+
+            try {
+              const stats = statSync(filePath);
+              if (stats.isFile()) {
+                const content = readFileSync(filePath);
+
+                if (url.endsWith(".json")) {
+                  res.setHeader("Content-Type", "application/json");
+                } else if (url.endsWith(".md")) {
+                  res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+                }
+
+                res.end(content);
+                return;
+              }
+            } catch {
+              res.statusCode = 404;
+              res.end("Not Found");
+              return;
+            }
+
+            next();
           });
         };
       },
@@ -412,9 +405,6 @@ export default defineConfig({
     {
       name: "generate-blog-manifest",
       apply: "build",
-      buildStart() {
-        generateBlogManifest(join(process.cwd(), POSTS_DIR), WIP_POSTS_DIR, true);
-      },
       closeBundle() {
         const srcPostsDir = join(process.cwd(), POSTS_DIR);
         const manifest = generateBlogManifest(srcPostsDir, WIP_POSTS_DIR, true);
@@ -435,7 +425,12 @@ export default defineConfig({
             githubRepository: process.env.GITHUB_REPOSITORY,
           });
 
-          const postIds = generatePostPages(distDir, srcPostsDir, manifest.files, siteBaseUrl);
+          const postIds = generatePostPages(
+            distDir,
+            srcPostsDir,
+            manifest.posts.map((post) => post.file),
+            siteBaseUrl,
+          );
 
           if (siteBaseUrl) {
             enrichHomePage(distDir, siteBaseUrl);

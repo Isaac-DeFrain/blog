@@ -43,7 +43,7 @@ export interface Frontmatter {
  * Manifest file structure for blog posts
  */
 export interface BlogManifest {
-  files: string[];
+  posts: BlogPost[];
 }
 
 /**

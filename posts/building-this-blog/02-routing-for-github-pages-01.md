@@ -243,10 +243,11 @@ Vite plugins extend Vite's build and development server capabilities by hooking 
 
 The implementation used several custom plugins working in tandem:
 
-- **`spa-fallback`**: Handles SPA routing in development by serving `index.html` for all routes
+- **Vite built-in SPA fallback** (default `appType: "spa"`): Rewrites HTML navigations to `/index.html` in development so client-side routing works without a custom middleware
+- **`serve-posts`**: Serves `/posts/` markdown and JSON during development, and regenerates `manifest.json` (with post metadata) on each request
 - **`inject-base-path`**: Injects `window.__BASE_PATH__` into HTML files at build time (runs during `transformIndexHtml`)
 - **`copy-posts`**: Ensures blog markdown files are available at runtime by copying them to `dist/posts/` (runs during `closeBundle`)
-- **`generate-blog-manifest`**: Generates a manifest file listing all blog posts for both dev and production (runs during `buildStart` and `closeBundle`)
+- **`generate-blog-manifest`**: Writes `manifest.json` with `name`, `date`, and `topics` per post to `dist/posts/`, and generates per-post HTML with social metadata (runs during `closeBundle`)
 - **`process-404`**: Processes `404.html` with base path injection, `pathSegmentsToKeep` calculation, and asset path rewriting for GitHub Pages (runs during `closeBundle`)
 
 These plugins run at different stages of the build process to ensure proper ordering and availability of files. The `process-404` plugin is particularly important - it:
@@ -266,36 +267,35 @@ The following list illustrates the complete build process, showing when each plu
 
 1. Development server starts
 2. **`configureServer` hook**:
-   - **`serve-posts` plugin**: serves `/posts/` files during development
-   - **`spa-fallback` plugin**: serves `index.html` for all routes (SPA routing)
-3. Dev server ready for requests
+   - **`serve-posts` plugin**: serves `/posts/` files and on-demand `manifest.json` during development
+3. Vite's built-in HTML fallback rewrites SPA routes to `/index.html` and runs `transformIndexHtml` (including HMR client injection)
+4. Dev server ready for requests
 
 **Production Build Mode:**
 
-1. **`buildStart` hook**
-   - **`generate-blog-manifest` plugin**: generates `manifest.json` in `posts/` directory for development
-2. **`transformIndexHtml` hook**
+1. **`transformIndexHtml` hook**
    - **`inject-base-path` plugin** (`order: "pre"`)
      - injects `window.__BASE_PATH__` into `index.html`
      - runs before Vite's default HTML processing
-3. **Vite internal build steps**
+2. **Vite internal build steps**
    - Resolve dependencies
    - Load modules
    - Transform code
    - Bundle assets
    - Optimize output
-4. **`closeBundle` hook**
+3. **`closeBundle` hook**
    - **`copy-posts` plugin**: copies `posts/` → `dist/posts/`
    - **`generate-blog-manifest` plugin**: generates `manifest.json` in `dist/posts/` directory
    - **`process-404` plugin**: processes `404.html`:
      - injects base path
      - calculates `pathSegmentsToKeep`
      - rewrites asset paths
-5. Build complete - `dist/` ready for deployment
+4. Build complete - `dist/` ready for deployment
 
 **Key Points:**
 
-- **Development plugins** (`serve-posts`, `spa-fallback`) run during server configuration and handle runtime requests
+- **`serve-posts`** runs during server configuration and handles `/posts/` requests in development
+- **Production plugins** use `apply: "build"` so Vitest and the dev server do not run `closeBundle` hooks against `dist/`
 - **Build plugins** run at specific lifecycle hooks to ensure proper ordering and file availability
 - The `inject-base-path` plugin runs with `order: "pre"` to ensure it executes before Vite's default HTML processing
 - All `closeBundle` plugins run sequentially after Vite completes its internal build steps, ensuring all assets are available before final processing

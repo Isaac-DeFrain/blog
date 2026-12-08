@@ -5,7 +5,28 @@
  */
 
 import type { BlogPost } from "../blog/types";
+import { REGEX_PATTERNS } from "../blog/constants";
 import { parseDateAsPacificTime } from "./dates";
+import { parseFrontmatter } from "./frontmatter";
+
+const DEFAULT_POST_NAME = "Untitled";
+const DEFAULT_POST_DATE = "1970-01-01";
+
+/**
+ * Builds a {@link BlogPost} from a markdown filename and file contents.
+ */
+export function createBlogPost(filename: string, markdown: string): BlogPost {
+  const frontmatter = parseFrontmatter(markdown);
+  const id = filename.replace(REGEX_PATTERNS.MARKDOWN_EXTENSION, "");
+
+  return {
+    id,
+    name: frontmatter.name || DEFAULT_POST_NAME,
+    date: frontmatter.date || DEFAULT_POST_DATE,
+    file: filename,
+    topics: frontmatter.topics || [],
+  };
+}
 
 /**
  * Filters blog posts by topic (case-insensitive).

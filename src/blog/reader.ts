@@ -220,7 +220,7 @@ export class BlogReader {
   }
 
   /**
-   * Loads the blog post list by discovering all markdown files and parsing their frontmatter.
+   * Loads the blog post list from posts/manifest.json metadata.
    *
    * @returns Promise resolved when the blog list is loaded and sorted
    */
