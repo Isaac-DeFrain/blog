@@ -43,6 +43,17 @@ name: Test Post
     expect(result.topics).toBeUndefined();
   });
 
+  it("should parse optional preview image", () => {
+    const markdown = `---
+name: Test Post
+image: assets/preview/preview.png
+---
+
+# Content`;
+    const result = parseFrontmatter(markdown);
+    expect(result.image).toBe("assets/preview/preview.png");
+  });
+
   it("should parse frontmatter with only date", () => {
     const markdown = `---
 date: 2024-01-15

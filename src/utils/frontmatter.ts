@@ -17,16 +17,18 @@
  * topics:
  *   - Topic 1
  *   - Topic 2
+ * image: assets/preview.png
  * ---
  * ```
  *
  * @param markdown - The markdown content with optional frontmatter
- * @returns Object with parsed frontmatter fields (name, date, topics)
+ * @returns Object with parsed frontmatter fields (name, date, topics, image)
  */
 export function parseFrontmatter(markdown: string): {
   name?: string;
   date?: string;
   topics?: string[];
+  image?: string;
 } {
   const frontmatterRegex = /^---\s*\n([\s\S]*?)\n---\s*\n/;
   const match = markdown.match(frontmatterRegex);
@@ -36,7 +38,7 @@ export function parseFrontmatter(markdown: string): {
   }
 
   const frontmatter = match[1];
-  const result: { name?: string; date?: string; topics?: string[] } = {};
+  const result: { name?: string; date?: string; topics?: string[]; image?: string } = {};
 
   // Parse name
   const nameMatch = frontmatter.match(/^name:\s*(.+)$/m);
@@ -48,6 +50,11 @@ export function parseFrontmatter(markdown: string): {
   const dateMatch = frontmatter.match(/^date:\s*(.+)$/m);
   if (dateMatch) {
     result.date = dateMatch[1].trim();
+  }
+
+  const imageMatch = frontmatter.match(/^image:\s*(.+)$/m);
+  if (imageMatch) {
+    result.image = imageMatch[1].trim();
   }
 
   // Parse topics

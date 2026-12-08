@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, copyFileSync, mkdirSync, readdirSync, exis
 import { dirname, join, relative } from "path";
 import { resolveBuildBasePath, basePathScript, getPathSegmentsToKeepFromBasePath } from "./src/utils/paths";
 import { parseFrontmatter } from "./src/utils/frontmatter";
+import { applyPageSocialMetadata, escapeHtmlAttribute } from "./src/utils/social-meta";
 
 const MARKDOWN_EXTENSION = /\.md$/;
 const DEFAULT_PAGE_TITLE = "Isaac's Blog";
@@ -59,16 +60,6 @@ export function copyDir(src: string, dest: string): void {
 }
 
 /**
- * Escapes text for safe inclusion inside an HTML title element.
- *
- * @param text - Raw title text
- * @returns HTML-escaped text
- */
-export function escapeHtmlForTitle(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-/**
  * Resolves the public site base URL used in sitemap and robots.txt.
  *
  * @param options - CNAME, repository, and deployment base path
@@ -102,7 +93,12 @@ export function resolvePublicSiteBaseUrl(options: {
  * @param files - Manifest file list (e.g. zk/post.md)
  * @returns Post IDs written (without .md extension)
  */
-export function generatePostPages(distDir: string, postsDir: string, files: string[]): string[] {
+export function generatePostPages(
+  distDir: string,
+  postsDir: string,
+  files: string[],
+  siteBaseUrl: string | null,
+): string[] {
   const indexPath = join(distDir, "index.html");
   if (!existsSync(indexPath)) {
     console.warn("Skipping post pages: dist/index.html not found");
@@ -116,19 +112,27 @@ export function generatePostPages(distDir: string, postsDir: string, files: stri
     const postId = filename.replace(MARKDOWN_EXTENSION, "");
     const markdownPath = join(postsDir, filename);
     let postName = "Untitled";
+    let previewImage: string | undefined;
 
     try {
       const markdown = readFileSync(markdownPath, "utf-8");
-      postName = parseFrontmatter(markdown).name ?? postName;
+      const frontmatter = parseFrontmatter(markdown);
+      postName = frontmatter.name ?? postName;
+      previewImage = frontmatter.image;
     } catch (error) {
       console.warn(`Failed to read frontmatter for ${filename}:`, error);
     }
 
     const title = `${DEFAULT_PAGE_TITLE} | ${postName}`;
-    const html = indexHtml.replace(
-      `<title>${DEFAULT_PAGE_TITLE}</title>`,
-      `<title>${escapeHtmlForTitle(title)}</title>`,
-    );
+    const html = siteBaseUrl
+      ? applyPageSocialMetadata(indexHtml, {
+          title,
+          siteBaseUrl,
+          pagePath: postId,
+          imagePath: previewImage,
+          pageType: "article",
+        })
+      : indexHtml.replace(`<title>${DEFAULT_PAGE_TITLE}</title>`, `<title>${escapeHtmlAttribute(title)}</title>`);
     const outputPath = join(distDir, `${postId}.html`);
 
     mkdirSync(dirname(outputPath), { recursive: true });
@@ -137,6 +141,23 @@ export function generatePostPages(distDir: string, postsDir: string, files: stri
   }
 
   return postIds;
+}
+
+/**
+ * Injects social preview metadata into the built home page.
+ */
+export function enrichHomePage(distDir: string, siteBaseUrl: string): void {
+  const indexPath = join(distDir, "index.html");
+  const indexHtml = readFileSync(indexPath, "utf-8");
+  writeFileSync(
+    indexPath,
+    applyPageSocialMetadata(indexHtml, {
+      title: DEFAULT_PAGE_TITLE,
+      siteBaseUrl,
+      pagePath: "",
+      pageType: "website",
+    }),
+  );
 }
 
 /**
@@ -149,7 +170,7 @@ export function generatePostPages(distDir: string, postsDir: string, files: stri
 export function generateSitemap(distDir: string, siteBaseUrl: string, postIds: string[]): void {
   const base = siteBaseUrl.endsWith("/") ? siteBaseUrl : `${siteBaseUrl}/`;
   const urls = [base, ...postIds.map((id) => `${base}${id}`)];
-  const urlEntries = urls.map((loc) => `  <url>\n    <loc>${escapeHtmlForTitle(loc)}</loc>\n  </url>`).join("\n");
+  const urlEntries = urls.map((loc) => `  <url>\n    <loc>${escapeHtmlAttribute(loc)}</loc>\n  </url>`).join("\n");
 
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>\n`;
   const robots = `User-agent: *\nAllow: /\n\nSitemap: ${base}sitemap.xml\n`;
@@ -383,7 +404,6 @@ export default defineConfig({
           mkdirSync(distPostsDir, { recursive: true });
           writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
-          const postIds = generatePostPages(distDir, srcPostsDir, manifest.files);
           const cnamePath = join(process.cwd(), CNAME_FILE);
           const cnameContent = existsSync(cnamePath) ? readFileSync(cnamePath, "utf-8") : undefined;
           const siteBaseUrl = resolvePublicSiteBaseUrl({
@@ -392,10 +412,13 @@ export default defineConfig({
             githubRepository: process.env.GITHUB_REPOSITORY,
           });
 
+          const postIds = generatePostPages(distDir, srcPostsDir, manifest.files, siteBaseUrl);
+
           if (siteBaseUrl) {
+            enrichHomePage(distDir, siteBaseUrl);
             generateSitemap(distDir, siteBaseUrl, postIds);
           } else {
-            console.warn("Skipping sitemap: set CNAME or GITHUB_REPOSITORY to resolve public site URL");
+            console.warn("Skipping sitemap and social meta: set CNAME or GITHUB_REPOSITORY to resolve public site URL");
           }
         }
       },

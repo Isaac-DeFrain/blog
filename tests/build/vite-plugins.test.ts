@@ -294,11 +294,13 @@ date: 2025-01-01
 # Content`,
       );
 
-      const postIds = generatePostPages(distDir, postsDir, ["zk/sample.md"]);
-
+      const postIds = generatePostPages(distDir, postsDir, ["zk/sample.md"], "https://blog.example.com/");
       expect(postIds).toEqual(["zk/sample"]);
+
       const output = readFileSync(join(distDir, "zk/sample.html"), "utf-8");
       expect(output).toContain("<title>Isaac's Blog | FOO &amp; &lt;bar&gt;</title>");
+      expect(output).toContain('property="og:image" content="https://blog.example.com/assets/favicon.ico"');
+      expect(output).toContain('property="og:url" content="https://blog.example.com/zk/sample"');
     });
   });
 
