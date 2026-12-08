@@ -58,10 +58,14 @@ function getBadgeColor(percentage: number): string {
 async function fetchBadgeSVG(percentage: number): Promise<string> {
   const color = getBadgeColor(percentage);
   const url = `https://img.shields.io/badge/coverage-${percentage}%25-${color}`;
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  const contentType = response.headers.get("content-type") ?? "";
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch badge: ${response.statusText}`);
+    throw new Error(`Failed to fetch badge: [${response.status}] ${response.statusText}`);
+  }
+  if (!contentType.includes("image/svg+xml")) {
+    throw new Error(`Expected SVG badge, got content-type "${contentType}"`);
   }
 
   return await response.text();

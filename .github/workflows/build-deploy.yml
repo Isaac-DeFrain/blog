@@ -65,8 +65,11 @@ jobs:
       - name: Run test coverage
         run: npm run coverage
       - name: Generate coverage badge
+        id: coverage-badge
+        continue-on-error: true
         run: npm run generate-coverage-badge
       - name: Commit coverage badge
+        if: steps.coverage-badge.outcome == 'success'
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"

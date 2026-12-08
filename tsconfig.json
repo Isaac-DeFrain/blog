@@ -5,6 +5,7 @@
     "module": "ESNext",
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "skipLibCheck": true,
+    "types": ["node"],
 
     /* Bundler mode */
     "moduleResolution": "bundler",
@@ -21,5 +22,5 @@
     "noImplicitAny": true,
     "strictNullChecks": true
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "scripts"]
 }
