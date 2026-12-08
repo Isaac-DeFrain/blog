@@ -15,6 +15,8 @@ import {
 } from "../helpers/dom";
 import {
   createMockManifest,
+  createMockManifestFromFiles,
+  createMockBlogPost,
   createMockMarkdown,
   createMockSVGElement,
   setupMathJaxMock,
@@ -113,7 +115,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -146,7 +148,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -179,7 +181,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -213,7 +215,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -287,46 +289,34 @@ describe("Blog Reader Edge Cases", () => {
       consoleErrorSpy.mockRestore();
     });
 
-    it("should handle individual post fetch failure", async () => {
-      const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+    it("should list all posts from manifest even when one post file is missing", async () => {
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
 
       const urlHandlers = new Map<string | RegExp, () => Response | Promise<Response>>();
       urlHandlers.set(/manifest\.json/, () => createMockResponse(manifest));
-      urlHandlers.set(/post-1\.md/, () =>
-        Promise.resolve(
-          new Response(null, {
-            status: 404,
-            statusText: "Not Found",
+      urlHandlers.set(/post-2\.md/, () =>
+        createMockTextResponse(
+          createMockMarkdown({
+            name: "Post 2",
+            date: "2024-01-20",
           }),
         ),
       );
-      urlHandlers.set(/post-2\.md/, () => {
-        const markdown = createMockMarkdown({
-          name: "Post 2",
-          date: "2024-01-20",
-        });
-        return createMockTextResponse(markdown);
-      });
 
       global.fetch = createUrlBasedFetchMock(urlHandlers) as typeof fetch;
-
       setupMathJaxMock();
 
       await initializeBlogReader();
-      await waitForBlogList(1, TIMEOUT);
-      await waitForBlogContent(TIMEOUT);
+      await waitForBlogList(2, TIMEOUT);
 
-      // Should have warned about failed post
-      expect(consoleWarnSpy).toHaveBeenCalled();
-      consoleWarnSpy.mockRestore();
+      const blogList = document.getElementById("blog-list");
+      expect(blogList?.children.length).toBe(2);
     });
 
     it("should handle post not found error", async () => {
       const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -366,30 +356,19 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
-      const markdown = createMockMarkdown({
-        name: "Post 1",
-        date: "2024-01-15",
-      });
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
 
-      let callCount = 0;
       const urlHandlers = new Map<string | RegExp, () => Response | Promise<Response>>();
 
       urlHandlers.set(/manifest\.json/, () => createMockResponse(manifest));
-      urlHandlers.set(/post-1\.md/, () => {
-        callCount++;
-        // First call (for frontmatter) succeeds, second call (for content) fails
-        if (callCount === 1) {
-          return createMockTextResponse(markdown);
-        } else {
-          return Promise.resolve(
-            new Response(null, {
-              status: 500,
-              statusText: "Internal Server Error",
-            }),
-          );
-        }
-      });
+      urlHandlers.set(/post-1\.md/, () =>
+        Promise.resolve(
+          new Response(null, {
+            status: 500,
+            statusText: "Internal Server Error",
+          }),
+        ),
+      );
 
       global.fetch = createUrlBasedFetchMock(urlHandlers) as typeof fetch;
       setupMathJaxMock();
@@ -406,7 +385,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle renderBlogPostContent when blogContent is null", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -447,7 +426,7 @@ describe("Blog Reader Edge Cases", () => {
       cleanupDOM();
       setupDOM();
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -478,7 +457,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle link without href", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -508,7 +487,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle link outside blog content area", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -544,7 +523,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle link with .md extension", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -584,7 +563,7 @@ describe("Blog Reader Edge Cases", () => {
     it("should handle link with base path and .md extension", async () => {
       setBasePath("/blog/");
 
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -622,7 +601,7 @@ describe("Blog Reader Edge Cases", () => {
     it("should handle link with pathname matching base path exactly", async () => {
       setBasePath("/blog/");
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -665,7 +644,7 @@ describe("Blog Reader Edge Cases", () => {
     it("should handle link with pathname matching root path", async () => {
       setBasePath("/");
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -709,7 +688,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Topic filtering edge cases", () => {
     it("should handle topic filter when current post is not in filtered list", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -758,7 +737,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -797,7 +776,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Popstate handler edge cases", () => {
     it("should handle popstate with no postId in state or path", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -839,7 +818,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Scroll to hash edge cases", () => {
     it("should handle scrollToHash with empty hash", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -867,7 +846,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle scrollToHash when element not found by id", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -903,7 +882,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -951,7 +930,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("handlePostClick coverage", () => {
     it("should handle post click with hash parameter", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -986,7 +965,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should preserve topic filter when loading post", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1029,7 +1008,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Hash scrolling coverage", () => {
     it("should scroll to hash when loading post with hash in URL", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1066,7 +1045,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should scroll to element found by ID", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1109,7 +1088,7 @@ describe("Blog Reader Edge Cases", () => {
     it("should handle link with base path and extract post ID correctly", async () => {
       setBasePath("/blog/");
 
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1149,7 +1128,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle link with hash to different post", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1191,7 +1170,15 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Missing frontmatter fields", () => {
     it("should use default values when frontmatter fields are missing", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifest([
+        createMockBlogPost({
+          id: "post-1",
+          file: "post-1.md",
+          name: "Untitled",
+          date: "1970-01-01",
+          topics: [],
+        }),
+      ]);
       // Markdown without name, date, or topics
       const markdown = `---
 ---
@@ -1229,7 +1216,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1257,7 +1244,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Topic filter edge cases", () => {
     it("should handle topic filter when currentPostId is null", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1305,7 +1292,7 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("loadBlogPost edge cases", () => {
     it("should preserve topic filter when loading post list", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1349,7 +1336,29 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should preserve topic filter when handlePostClick is called with multiple posts", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md", "post-3.md"]);
+      const manifest = createMockManifest([
+        createMockBlogPost({
+          id: "post-1",
+          file: "post-1.md",
+          name: "Post 1",
+          date: "2024-01-10",
+          topics: ["testing"],
+        }),
+        createMockBlogPost({
+          id: "post-2",
+          file: "post-2.md",
+          name: "Post 2",
+          date: "2024-01-20",
+          topics: ["testing"],
+        }),
+        createMockBlogPost({
+          id: "post-3",
+          file: "post-3.md",
+          name: "Post 3",
+          date: "2024-01-15",
+          topics: ["development"],
+        }),
+      ]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-10",
@@ -1419,7 +1428,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1454,7 +1463,7 @@ describe("Blog Reader Edge Cases", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1482,32 +1491,20 @@ describe("Blog Reader Edge Cases", () => {
 
   describe("Error path coverage", () => {
     it("should handle non-PostNotFoundError in handleTopicFilterChange", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifest([
+        createMockBlogPost({ id: "post-1", file: "post-1.md", date: "2024-01-15", topics: ["testing"] }),
+        createMockBlogPost({ id: "post-2", file: "post-2.md", date: "2024-01-16", topics: ["testing"] }),
+      ]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
-        topics: ["testing"],
-      });
-      const markdown2 = createMockMarkdown({
-        name: "Post 2",
-        date: "2024-01-16",
         topics: ["testing"],
       });
 
       const urlHandlers = new Map<string | RegExp, () => Response | Promise<Response>>();
       urlHandlers.set(/manifest\.json/, () => createMockResponse(manifest));
       urlHandlers.set(/post-1\.md/, () => createMockTextResponse(markdown1));
-      // Make post-2.md metadata succeed but content fail
-      let post2CallCount = 0;
-      urlHandlers.set(/post-2\.md/, () => {
-        post2CallCount++;
-        // First call is for metadata (during loadBlogList), second is for content
-        if (post2CallCount === 1) {
-          return createMockTextResponse(markdown2);
-        }
-        // Second call is for content - make it fail
-        return Promise.reject(new Error("Network error"));
-      });
+      urlHandlers.set(/post-2\.md/, () => Promise.reject(new Error("Network error")));
 
       global.fetch = createUrlBasedFetchMock(urlHandlers) as typeof fetch;
       setupMathJaxMock();
@@ -1531,32 +1528,20 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should handle non-PostNotFoundError in handlePostClick", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifest([
+        createMockBlogPost({ id: "post-1", file: "post-1.md", date: "2024-01-15", topics: ["testing"] }),
+        createMockBlogPost({ id: "post-2", file: "post-2.md", date: "2024-01-16", topics: ["testing"] }),
+      ]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
-        topics: ["testing"],
-      });
-      const markdown2 = createMockMarkdown({
-        name: "Post 2",
-        date: "2024-01-16",
         topics: ["testing"],
       });
 
       const urlHandlers = new Map<string | RegExp, () => Response | Promise<Response>>();
       urlHandlers.set(/manifest\.json/, () => createMockResponse(manifest));
       urlHandlers.set(/post-1\.md/, () => createMockTextResponse(markdown1));
-      // Make post-2.md metadata succeed but content fail
-      let post2CallCount = 0;
-      urlHandlers.set(/post-2\.md/, () => {
-        post2CallCount++;
-        // First call is for metadata (during loadBlogList), second is for content
-        if (post2CallCount === 1) {
-          return createMockTextResponse(markdown2);
-        }
-        // Second call is for content - make it fail
-        return Promise.reject(new Error("Network error"));
-      });
+      urlHandlers.set(/post-2\.md/, () => Promise.reject(new Error("Network error")));
 
       global.fetch = createUrlBasedFetchMock(urlHandlers) as typeof fetch;
       setupMathJaxMock();
@@ -1577,7 +1562,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should throw RenderingError when blogContent is null in loadBlogPost", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -1605,7 +1590,7 @@ describe("Blog Reader Edge Cases", () => {
     });
 
     it("should wrap non-PostLoadError/non-RenderingError in loadBlogPost", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",

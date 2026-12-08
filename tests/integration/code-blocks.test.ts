@@ -53,7 +53,7 @@ describe("Code Blocks Rendering Integration Test", () => {
   const distBlogsDir = join(process.cwd(), "dist", "posts");
   const manifestPath = join(distBlogsDir, "manifest.json");
 
-  let manifest: { files: string[] };
+  let manifest: { posts: { file: string }[] };
   let marked: Marked;
 
   beforeAll(() => {
@@ -66,7 +66,7 @@ describe("Code Blocks Rendering Integration Test", () => {
     }
 
     const manifestContent = readFileSync(manifestPath, "utf-8");
-    manifest = JSON.parse(manifestContent) as { files: string[] };
+    manifest = JSON.parse(manifestContent) as { posts: { file: string }[] };
 
     // Configure marked with syntax highlighting (same as blog.ts)
     marked = new Marked(markedHighlight(createHighlightConfig(hljs)));
@@ -74,7 +74,7 @@ describe("Code Blocks Rendering Integration Test", () => {
 
   describe("Code block rendering", () => {
     it("should render code blocks with syntax highlighting", () => {
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
 
         if (!existsSync(filePath)) {
@@ -139,7 +139,7 @@ describe("Code Blocks Rendering Integration Test", () => {
     });
 
     it("should have proper <pre><code> structure", () => {
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
 
         if (!existsSync(filePath)) {

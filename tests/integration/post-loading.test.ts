@@ -5,20 +5,30 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync, readdirSync, existsSync } from "fs";
-import { join } from "path";
+import { join, relative } from "path";
+import type { BlogManifest } from "../../src/blog/types";
 import { parseFrontmatter } from "../../src/utils/frontmatter";
+import { createBlogPost } from "../../src/utils/posts";
 import { isValidDate } from "../common";
+
+function readBuiltManifest(manifestPath: string): BlogManifest {
+  return JSON.parse(readFileSync(manifestPath, "utf-8")) as BlogManifest;
+}
+
+function manifestFilenames(manifest: BlogManifest): string[] {
+  return manifest.posts.map((post) => post.file);
+}
 
 describe("Blog Post Loading Integration Test", () => {
   const srcBlogsDir = join(process.cwd(), "posts");
   const distBlogsDir = join(process.cwd(), "dist", "posts");
   const manifestPath = join(distBlogsDir, "manifest.json");
+  const wipDir = join(srcBlogsDir, "wip");
 
   let originalConsoleError: typeof console.error;
   let originalConsoleWarn: typeof console.warn;
 
   beforeEach(() => {
-    // Suppress expected console errors and warnings during tests
     originalConsoleError = console.error;
     originalConsoleWarn = console.warn;
     console.error = vi.fn();
@@ -26,18 +36,15 @@ describe("Blog Post Loading Integration Test", () => {
   });
 
   afterEach(() => {
-    // Restore console methods
     console.error = originalConsoleError;
     console.warn = originalConsoleWarn;
   });
 
   beforeAll(() => {
-    // Check if dist directory exists (build must be run first)
     if (!existsSync(distBlogsDir)) {
       throw new Error(`Dist directory not found: ${distBlogsDir}. Please run 'npm run build' first.`);
     }
 
-    // Check if manifest exists
     if (!existsSync(manifestPath)) {
       throw new Error(`Manifest file not found: ${manifestPath}. The build may have failed.`);
     }
@@ -47,35 +54,47 @@ describe("Blog Post Loading Integration Test", () => {
     it("should have a valid manifest file", () => {
       expect(existsSync(manifestPath)).toBe(true);
 
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
       expect(manifest).toBeDefined();
-      expect(manifest.files).toBeInstanceOf(Array);
+      expect(manifest.posts).toBeInstanceOf(Array);
     });
 
     it("should include all source markdown files in manifest", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      const entries = readdirSync(srcBlogsDir, { withFileTypes: true });
+      const entries = readdirSync(srcBlogsDir, { withFileTypes: true, recursive: true });
       const sourceFiles = entries
-        .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
-        .map((entry) => entry.name)
+        .filter((entry) => {
+          if (!entry.isFile() || !entry.name.endsWith(".md")) {
+            return false;
+          }
+
+          const relativePath = relative(srcBlogsDir, join(entry.parentPath, entry.name)).replace(/\\/g, "/");
+          return relativePath !== "wip" && !relativePath.startsWith("wip/");
+        })
+        .map((entry) => relative(srcBlogsDir, join(entry.parentPath, entry.name)).replace(/\\/g, "/"))
         .sort();
 
-      const manifestFiles = new Set(manifest.files);
+      const manifestFiles = new Set(manifestFilenames(manifest));
 
       for (const sourceFile of sourceFiles) {
         expect(manifestFiles.has(sourceFile)).toBe(true);
       }
     });
 
-    it("should not list non-existent files in manifest", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+    it("should match manifest metadata to each post frontmatter", () => {
+      const manifest = readBuiltManifest(manifestPath);
 
-      const wipDir = join(srcBlogsDir, "wip");
+      for (const entry of manifest.posts) {
+        const srcMarkdown = readFileSync(join(srcBlogsDir, entry.file), "utf-8");
+        expect(createBlogPost(entry.file, srcMarkdown)).toEqual(entry);
+      }
+    });
+
+    it("should not list non-existent files in manifest", () => {
+      const manifest = readBuiltManifest(manifestPath);
+
       const entries = readdirSync(srcBlogsDir, { recursive: true, withFileTypes: true });
       const sourceFiles = new Set(
         entries
@@ -83,10 +102,8 @@ describe("Blog Post Loading Integration Test", () => {
           .map((entry) => entry.name),
       );
 
-      for (const manifestFile of manifest.files) {
+      for (const manifestFile of manifestFilenames(manifest)) {
         const file = manifestFile.split("/").pop();
-        console.log("file", file);
-        console.log("sourceFiles", sourceFiles);
         expect(sourceFiles.has(file!)).toBe(true);
       }
     });
@@ -94,20 +111,18 @@ describe("Blog Post Loading Integration Test", () => {
 
   describe("Blog post files", () => {
     it("should have all post files in dist directory", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         expect(existsSync(distFilePath)).toBe(true);
       }
     });
 
     it("should have all post files in source directory", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const srcFilePath = join(srcBlogsDir, filename);
         expect(existsSync(srcFilePath)).toBe(true);
       }
@@ -116,10 +131,9 @@ describe("Blog Post Loading Integration Test", () => {
 
   describe("Frontmatter validation", () => {
     it("should parse frontmatter for all posts", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         const markdown = readFileSync(distFilePath, "utf-8");
         const frontmatter = parseFrontmatter(markdown);
@@ -129,10 +143,9 @@ describe("Blog Post Loading Integration Test", () => {
     });
 
     it("should have valid date format in frontmatter", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         const markdown = readFileSync(distFilePath, "utf-8");
         const frontmatter = parseFrontmatter(markdown);
@@ -144,15 +157,13 @@ describe("Blog Post Loading Integration Test", () => {
     });
 
     it("should have name in frontmatter (warning if missing)", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         const markdown = readFileSync(distFilePath, "utf-8");
         const frontmatter = parseFrontmatter(markdown);
 
-        // Name is recommended but not required
         if (!frontmatter.name) {
           console.warn(`${filename}: Missing 'name' in frontmatter`);
         }
@@ -160,15 +171,13 @@ describe("Blog Post Loading Integration Test", () => {
     });
 
     it("should have topics in frontmatter (warning if missing)", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         const markdown = readFileSync(distFilePath, "utf-8");
         const frontmatter = parseFrontmatter(markdown);
 
-        // Topics are recommended but not required
         if (!frontmatter.topics || frontmatter.topics.length === 0) {
           console.warn(`${filename}: No topics specified in frontmatter`);
         }
@@ -176,15 +185,13 @@ describe("Blog Post Loading Integration Test", () => {
     });
 
     it("should have content after frontmatter", () => {
-      const manifestContent = readFileSync(manifestPath, "utf-8");
-      const manifest = JSON.parse(manifestContent) as { files: string[] };
+      const manifest = readBuiltManifest(manifestPath);
 
-      for (const filename of manifest.files) {
+      for (const filename of manifestFilenames(manifest)) {
         const distFilePath = join(distBlogsDir, filename);
         const markdown = readFileSync(distFilePath, "utf-8");
         const markdownWithoutFrontmatter = markdown.replace(/^---\s*\n[\s\S]*?\n---\s*\n/, "");
 
-        // Content is recommended but not required
         if (markdownWithoutFrontmatter.trim().length === 0) {
           console.warn(`${filename}: No content found after frontmatter`);
         }

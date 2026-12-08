@@ -209,9 +209,9 @@ date: invalid-date
   });
 
   describe("Empty post lists", () => {
-    it("should handle manifest with empty files array", () => {
-      const manifest = { files: [] };
-      expect(manifest.files.length).toBe(0);
+    it("should handle manifest with empty posts array", () => {
+      const manifest = { posts: [] };
+      expect(manifest.posts.length).toBe(0);
     });
 
     it("should handle posts array with null entries", () => {

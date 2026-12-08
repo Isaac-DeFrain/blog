@@ -13,7 +13,13 @@ import {
   waitForBlogList,
   setBasePath,
 } from "../helpers/dom";
-import { createMockManifest, createMockMarkdown, createMockHomeMarkdown } from "../helpers/mocks";
+import {
+  createMockManifest,
+  createMockManifestFromFiles,
+  createMockBlogPost,
+  createMockMarkdown,
+  createMockHomeMarkdown,
+} from "../helpers/mocks";
 import { resolveWithTimeout } from "../../src/utils/async";
 import { initializeBlogReader } from "../common";
 
@@ -103,7 +109,7 @@ describe("BlogReader Integration", () => {
     it("should extract post ID from URL pathname", async () => {
       // This test would require accessing private methods
       // For now, we test the behavior through public API
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({ name: "Post 1", date: "2024-01-15" });
       const markdown2 = createMockMarkdown({ name: "Post 2", date: "2024-01-20" });
 
@@ -145,7 +151,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -185,7 +191,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Test Post",
         date: "2024-01-15",
@@ -227,9 +233,18 @@ describe("BlogReader Integration", () => {
     });
 
     it("should handle post loading errors", async () => {
-      // Set up console spy before importing
-      const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const manifest = createMockManifest(["post-1.md"]);
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      Object.defineProperty(window, "location", {
+        value: {
+          ...originalLocation,
+          pathname: "/post-1",
+          origin: "http://localhost",
+          href: "http://localhost/post-1",
+        },
+        writable: true,
+      });
+
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
 
       mockFetch
         .mockResolvedValueOnce(createMockResponse(manifest))
@@ -241,21 +256,18 @@ describe("BlogReader Integration", () => {
       await initializeBlogReader();
       await new Promise(resolveWithTimeout(1000));
 
-      expect(consoleWarnSpy.mock.calls.length).toBe(1);
-      consoleWarnSpy.mockRestore();
+      expect(consoleErrorSpy.mock.calls.length).toBeGreaterThan(0);
+      consoleErrorSpy.mockRestore();
     });
 
     it("should sort posts by date (newest first)", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md", "post-3.md"]);
-      const markdown1 = createMockMarkdown({ name: "Post 1", date: "2024-01-10" });
-      const markdown2 = createMockMarkdown({ name: "Post 2", date: "2024-01-20" });
-      const markdown3 = createMockMarkdown({ name: "Post 3", date: "2024-01-15" });
+      const manifest = createMockManifest([
+        createMockBlogPost({ id: "post-1", file: "post-1.md", name: "Post 1", date: "2024-01-10" }),
+        createMockBlogPost({ id: "post-2", file: "post-2.md", name: "Post 2", date: "2024-01-20" }),
+        createMockBlogPost({ id: "post-3", file: "post-3.md", name: "Post 3", date: "2024-01-15" }),
+      ]);
 
-      mockFetch
-        .mockResolvedValueOnce(createMockResponse(manifest))
-        .mockResolvedValueOnce(createMockTextResponse(markdown1))
-        .mockResolvedValueOnce(createMockTextResponse(markdown2))
-        .mockResolvedValueOnce(createMockTextResponse(markdown3));
+      mockFetch.mockResolvedValueOnce(createMockResponse(manifest));
       (window as any).MathJax = {
         typesetPromise: vi.fn().mockResolvedValue(undefined),
       };
@@ -274,7 +286,7 @@ describe("BlogReader Integration", () => {
 
   describe("Home Page", () => {
     it("should load the home page at the root URL", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -314,7 +326,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -322,10 +334,11 @@ describe("BlogReader Integration", () => {
       });
       const markdown2 = createMockMarkdown({ name: "Post 2", date: "2024-01-20" });
 
-      mockFetch
-        .mockResolvedValueOnce(createMockResponse(manifest))
-        .mockResolvedValueOnce(createMockTextResponse(markdown1))
-        .mockResolvedValueOnce(createMockTextResponse(markdown2));
+      const urlHandlers = new Map<string | RegExp, () => Response | Promise<Response>>();
+      urlHandlers.set(/manifest\.json/, () => createMockResponse(manifest));
+      urlHandlers.set(/post-1\.md/, () => createMockTextResponse(markdown1));
+      urlHandlers.set(/post-2\.md/, () => createMockTextResponse(markdown2));
+      global.fetch = createUrlBasedFetchMock(urlHandlers) as typeof fetch;
 
       (window as any).MathJax = {
         typesetPromise: vi.fn().mockResolvedValue(undefined),
@@ -358,7 +371,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -401,7 +414,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -437,22 +450,24 @@ describe("BlogReader Integration", () => {
 
   describe("Topic Filtering Integration", () => {
     it("should filter posts when topic is selected", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
-      const markdown1 = createMockMarkdown({
-        name: "Post 1",
-        date: "2024-01-15",
-        topics: ["testing"],
-      });
-      const markdown2 = createMockMarkdown({
-        name: "Post 2",
-        date: "2024-01-20",
-        topics: ["development"],
-      });
+      const manifest = createMockManifest([
+        createMockBlogPost({
+          id: "post-1",
+          file: "post-1.md",
+          name: "Post 1",
+          date: "2024-01-15",
+          topics: ["testing"],
+        }),
+        createMockBlogPost({
+          id: "post-2",
+          file: "post-2.md",
+          name: "Post 2",
+          date: "2024-01-20",
+          topics: ["development"],
+        }),
+      ]);
 
-      mockFetch
-        .mockResolvedValueOnce(createMockResponse(manifest))
-        .mockResolvedValueOnce(createMockTextResponse(markdown1))
-        .mockResolvedValueOnce(createMockTextResponse(markdown2));
+      mockFetch.mockResolvedValueOnce(createMockResponse(manifest));
 
       (window as any).MathJax = {
         typesetPromise: vi.fn().mockResolvedValue(undefined),
@@ -491,19 +506,16 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
         content: "Inline math: $E = mc^2$",
       });
 
-      // loadBlogList fetches manifest, then each markdown for frontmatter
-      // loadBlogPost fetches the markdown again for full content
       mockFetch
         .mockResolvedValueOnce(createMockResponse(manifest))
-        .mockResolvedValueOnce(createMockTextResponse(markdown)) // For frontmatter parsing
-        .mockResolvedValueOnce(createMockTextResponse(markdown)); // For content loading
+        .mockResolvedValueOnce(createMockTextResponse(markdown));
 
       const mockTypesetPromise = vi.fn().mockResolvedValue(undefined);
       (window as any).MathJax = {
@@ -529,7 +541,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -566,7 +578,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -605,7 +617,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -640,7 +652,7 @@ describe("BlogReader Integration", () => {
 
   describe("Graphviz Integration", () => {
     it("should detect and render Graphviz diagrams", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -669,7 +681,7 @@ describe("BlogReader Integration", () => {
     });
 
     it("should detect and render Graphviz diagrams with graphviz language", async () => {
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -710,7 +722,7 @@ describe("BlogReader Integration", () => {
         writable: true,
       });
 
-      const manifest = createMockManifest(["post-1.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md"]);
       const markdown = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",
@@ -743,7 +755,7 @@ describe("BlogReader Integration", () => {
 
   describe("Browser Navigation", () => {
     it("should handle popstate events", async () => {
-      const manifest = createMockManifest(["post-1.md", "post-2.md"]);
+      const manifest = createMockManifestFromFiles(["post-1.md", "post-2.md"]);
       const markdown1 = createMockMarkdown({
         name: "Post 1",
         date: "2024-01-15",

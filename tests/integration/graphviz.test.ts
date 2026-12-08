@@ -33,7 +33,7 @@ vi.mock("@viz-js/viz", () => {
 describe("Graphviz Diagram Rendering Integration Test", () => {
   const distBlogsDir = join(process.cwd(), "dist", "posts");
   const manifestPath = join(distBlogsDir, "manifest.json");
-  let manifest: { files: string[] };
+  let manifest: { posts: { file: string }[] };
   let marked: Marked;
 
   beforeAll(() => {
@@ -46,7 +46,7 @@ describe("Graphviz Diagram Rendering Integration Test", () => {
     }
 
     const manifestContent = readFileSync(manifestPath, "utf-8");
-    manifest = JSON.parse(manifestContent) as { files: string[] };
+    manifest = JSON.parse(manifestContent) as { posts: { file: string }[] };
 
     // Configure marked with syntax highlighting and graphviz support (same as blog.ts)
     marked = new Marked(markedHighlight(createHighlightConfig(hljs)));
@@ -79,7 +79,7 @@ describe("Graphviz Diagram Rendering Integration Test", () => {
 
   describe("Graphviz diagram rendering", () => {
     it("should render graphviz code blocks with graphviz class", () => {
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
         if (!existsSync(filePath)) {
           continue;
@@ -277,7 +277,7 @@ digraph G {
       // Find a post with graphviz diagrams (if any exist)
       let postWithGraphviz: string | null = null;
 
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
         if (!existsSync(filePath)) {
           continue;

@@ -42,8 +42,30 @@ export function createMockBlogPosts(count: number, baseDate: string = "2024-01-1
 /**
  * Creates a mock manifest response
  */
-export function createMockManifest(files: string[] = ["test-post.md"]): { files: string[] } {
-  return { files };
+export function createMockManifest(posts: BlogPost[] = [createMockBlogPost()]): { posts: BlogPost[] } {
+  return { posts };
+}
+
+/**
+ * Builds mock manifest entries from markdown filenames (sidebar metadata only).
+ */
+export function createMockManifestFromFiles(
+  files: string[],
+  overrides: Partial<BlogPost> | ((file: string, index: number) => Partial<BlogPost>) = {},
+): { posts: BlogPost[] } {
+  const posts = files.map((file, index) => {
+    const id = file.replace(/\.md$/, "");
+    const extra = typeof overrides === "function" ? overrides(file, index) : overrides;
+    return createMockBlogPost({
+      id,
+      file,
+      name: `Post ${index + 1}`,
+      date: "2024-01-15",
+      ...extra,
+    });
+  });
+
+  return { posts };
 }
 
 /**

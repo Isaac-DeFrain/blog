@@ -17,7 +17,7 @@ describe("Mermaid Diagram Rendering Integration Test", () => {
   const distBlogsDir = join(process.cwd(), "dist", "posts");
   const manifestPath = join(distBlogsDir, "manifest.json");
 
-  let manifest: { files: string[] };
+  let manifest: { posts: { file: string }[] };
   let marked: Marked;
 
   // Mock window.mermaid (loaded from CDN)
@@ -34,7 +34,7 @@ describe("Mermaid Diagram Rendering Integration Test", () => {
     }
 
     const manifestContent = readFileSync(manifestPath, "utf-8");
-    manifest = JSON.parse(manifestContent) as { files: string[] };
+    manifest = JSON.parse(manifestContent) as { posts: { file: string }[] };
 
     // Configure marked with syntax highlighting and mermaid support (same as blog.ts)
     marked = new Marked(markedHighlight(createHighlightConfig(hljs)));
@@ -73,7 +73,7 @@ describe("Mermaid Diagram Rendering Integration Test", () => {
 
   describe("Mermaid diagram rendering", () => {
     it("should render mermaid code blocks with mermaid class", () => {
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
 
         if (!existsSync(filePath)) {
@@ -172,7 +172,7 @@ sequenceDiagram
       // Find a post with mermaid diagrams
       let postWithMermaid: string | null = null;
 
-      for (const filename of manifest.files) {
+      for (const filename of manifest.posts.map((post) => post.file)) {
         const filePath = join(distBlogsDir, filename);
         if (!existsSync(filePath)) {
           continue;

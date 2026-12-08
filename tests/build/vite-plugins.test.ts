@@ -112,8 +112,8 @@ describe("Vite Plugins", () => {
       // Verify manifest
       const manifest = generateBlogManifest(postsDir);
       expect(manifest).not.toBeNull();
-      expect(manifest?.files).toEqual([POST1, POST2, POST3]);
-      expect(manifest?.files).not.toContain("not-a-blog.txt");
+      expect(manifest?.posts.map((post) => post.file)).toEqual([POST1, POST2, POST3]);
+      expect(manifest?.posts.map((post) => post.file)).not.toContain("not-a-blog.txt");
 
       // Verify path
       const manifestPath = join(postsDir, "manifest.json");
@@ -121,7 +121,7 @@ describe("Vite Plugins", () => {
 
       // Verify content
       const manifestContent = JSON.parse(readFileSync(manifestPath, "utf-8"));
-      expect(manifestContent.files).toEqual([POST1, POST2, POST3]);
+      expect(manifestContent.posts.map((post: { file: string }) => post.file)).toEqual([POST1, POST2, POST3]);
     });
 
     it("should sort files alphabetically", () => {
@@ -130,12 +130,12 @@ describe("Vite Plugins", () => {
       writeFileSync(join(postsDir, "m-post.md"), "# M Post");
 
       const manifest = generateBlogManifest(postsDir);
-      expect(manifest?.files).toEqual(["a-post.md", "m-post.md", "z-post.md"]);
+      expect(manifest?.posts.map((post) => post.file)).toEqual(["a-post.md", "m-post.md", "z-post.md"]);
     });
 
     it("should handle empty blogs directory", () => {
       const manifest = generateBlogManifest(postsDir);
-      expect(manifest?.files).toEqual([]);
+      expect(manifest?.posts).toEqual([]);
     });
 
     it("should skip directories", () => {
@@ -143,8 +143,8 @@ describe("Vite Plugins", () => {
       writeFileSync(join(postsDir, POST1), POST1_CONTENT);
 
       const manifest = generateBlogManifest(postsDir);
-      expect(manifest?.files).toEqual([POST1]);
-      expect(manifest?.files).not.toContain("subdir");
+      expect(manifest?.posts.map((post) => post.file)).toEqual([POST1]);
+      expect(manifest?.posts.map((post) => post.file)).not.toContain("subdir");
     });
 
     it("should include nested posts with relative path", () => {
@@ -157,8 +157,8 @@ describe("Vite Plugins", () => {
 
       const manifest = generateBlogManifest(postsDir);
       expect(manifest).not.toBeNull();
-      expect(manifest?.files).toContain(POST1);
-      expect(manifest?.files).toContain(join(subdir, nestedPost));
+      expect(manifest?.posts.map((post) => post.file)).toContain(POST1);
+      expect(manifest?.posts.map((post) => post.file)).toContain(join(subdir, nestedPost));
     });
 
     it("should exclude markdown files in excluded subdirectory", () => {
@@ -178,9 +178,9 @@ describe("Vite Plugins", () => {
 
       // Verify only published posts are included
       expect(manifest).not.toBeNull();
-      expect(manifest?.files).toEqual(["published-post-1.md", "published-post-2.md"]);
-      expect(manifest?.files).not.toContain("excluded-post-1.md");
-      expect(manifest?.files).not.toContain("excluded-post-2.md");
+      expect(manifest?.posts.map((post) => post.file)).toEqual(["published-post-1.md", "published-post-2.md"]);
+      expect(manifest?.posts.map((post) => post.file)).not.toContain("excluded-post-1.md");
+      expect(manifest?.posts.map((post) => post.file)).not.toContain("excluded-post-2.md");
     });
   });
 
@@ -353,12 +353,52 @@ date: 2025-01-01
   });
 
   describe("manifest validation", () => {
+    it("should include name, date, and topics from frontmatter", () => {
+      writeFileSync(
+        join(postsDir, POST1),
+        `---
+name: My Post
+date: 2025-06-01
+topics:
+  - zk
+  - lean
+---
+# Body`,
+      );
+
+      const manifest = generateBlogManifest(postsDir);
+      expect(manifest?.posts[0]).toMatchObject({
+        file: POST1,
+        id: "post-1",
+        name: "My Post",
+        date: "2025-06-01",
+        topics: ["zk", "lean"],
+      });
+    });
+
+    it("should apply defaults when frontmatter fields are missing", () => {
+      writeFileSync(join(postsDir, POST1), "# No frontmatter\n");
+
+      const manifest = generateBlogManifest(postsDir);
+      expect(manifest?.posts[0]).toMatchObject({
+        file: POST1,
+        id: "post-1",
+        name: "Untitled",
+        date: "1970-01-01",
+        topics: [],
+      });
+    });
+
     it("should handle existing valid manifest", () => {
       const manifestPath = join(postsDir, "manifest.json");
-      const existingManifest = { files: [POST1, POST2] };
+      const existingManifest = {
+        posts: [
+          { id: "post-1", file: POST1, name: "A", date: "2024-01-01", topics: [] },
+          { id: "post-2", file: POST2, name: "B", date: "2024-01-02", topics: [] },
+        ],
+      };
       writeFileSync(manifestPath, JSON.stringify(existingManifest, null, 2));
 
-      // Generate manifest - should return existing one
       const manifest = generateBlogManifest(postsDir);
       expect(manifest).toEqual(existingManifest);
     });
@@ -368,13 +408,11 @@ date: 2025-01-01
       writeFileSync(manifestPath, "invalid json{");
       writeFileSync(join(postsDir, POST1), POST1_CONTENT);
 
-      // Generate manifest - should regenerate due to invalid JSON
       const manifest = generateBlogManifest(postsDir);
-      expect(manifest?.files).toEqual([POST1]);
+      expect(manifest?.posts.map((post) => post.file)).toEqual([POST1]);
 
-      // Verify manifest file was regenerated
       const newManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
-      expect(newManifest.files).toEqual([POST1]);
+      expect(newManifest.posts.map((post: { file: string }) => post.file)).toEqual([POST1]);
     });
   });
 });
